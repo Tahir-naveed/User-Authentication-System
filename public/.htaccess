@@ -1,0 +1,40 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+    
+    # Prevent direct access to config and src folders
+    RewriteRule ^(config|src)(/|$) - [F]
+    
+    # Allow access to existing files and directories
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+    
+    # Rewrite to index.php for clean URLs
+    RewriteRule ^(.*)$ index.php/$1 [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    # Security headers
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-XSS-Protection "1; mode=block"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+</IfModule>
+
+# Disable directory listing
+Options -Indexes
+
+# Set default files
+DirectoryIndex index.php index.html
+
+# File upload limits
+php_value upload_max_filesize 10M
+php_value post_max_size 10M
+
+# Session settings
+php_value session.gc_maxlifetime 3600
+php_value session.cookie_httponly on
+php_value session.cookie_secure on
+php_value session.cookie_samesite strict

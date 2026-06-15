@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings - Secure Auth System</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <nav class="navbar">
+            <div class="navbar-brand">
+                <h1>⚙️ Settings</h1>
+            </div>
+            <ul class="navbar-menu">
+                <li><a href="dashboard.html">Dashboard</a></li>
+                <li><a href="profile.html">Profile</a></li>
+                <li><a href="#" onclick="logout()">Logout</a></li>
+            </ul>
+        </nav>
+
+        <div class="settings-container">
+            <div class="settings-card">
+                <h2>Account Settings</h2>
+
+                <div class="setting-section">
+                    <h3>Two-Factor Authentication</h3>
+                    <p id="twoFAStatus">Loading...</p>
+                    <div class="button-group">
+                        <button id="toggle2FABtn" class="btn btn-secondary" onclick="toggleTwoFA()">Loading...</button>
+                    </div>
+                </div>
+
+                <hr>
+
+                <div class="setting-section">
+                    <h3>Change Password</h3>
+                    <form id="changePasswordForm">
+                        <div class="form-group">
+                            <label for="currentPassword">Current Password</label>
+                            <input type="password" id="currentPassword" name="currentPassword" required placeholder="••••••••">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="newPassword">New Password</label>
+                            <input type="password" id="newPassword" name="newPassword" required placeholder="••••••••">
+                            <small>Requirements: 8+ chars, uppercase, lowercase, number, special character</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="confirmPassword">Confirm Password</label>
+                            <input type="password" id="confirmPassword" name="confirmPassword" required placeholder="••••••••">
+                        </div>
+
+                        <button type="submit" class="btn btn-primary">Update Password</button>
+                    </form>
+                </div>
+
+                <hr>
+
+                <div class="setting-section">
+                    <h3>Danger Zone</h3>
+                    <button class="btn btn-danger" onclick="deleteAccount()">Delete Account</button>
+                    <p style="color: #666; font-size: 12px; margin-top: 10px;">This action cannot be undone.</p>
+                </div>
+
+                <div id="successMessage" class="success-message" style="display:none;"></div>
+                <div id="errorMessage" class="error-message" style="display:none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Check authentication
+        async function checkAuth() {
+            try {
+                const response = await fetch('api/profile.php', {
+                    method: 'GET',
+                    credentials: 'include'
+                });
+
+                if (response.status === 401) {
+                    window.location.href = 'login.html';
+                    return;
+                }
+
+                const data = await response.json();
+                if (data.success) {
+                    const user = data.data;
+                    updateTwoFAStatus(user.two_factor_enabled);
+                } else {
+                    window.location.href = 'login.html';
+                }
+            } catch (error) {
+                window.location.href = 'login.html';
+            }
+        }
+
+        function updateTwoFAStatus(enabled) {
+            const statusElem = document.getElementById('twoFAStatus');
+            const btnElem = document.getElementById('toggle2FABtn');
+
+            if (enabled) {
+                statusElem.textContent = '✅ Two-Factor Authentication is enabled';
+                btnElem.textContent = 'Disable 2FA';
+                btnElem.onclick = () => toggleTwoFA(true);
+            } else {
+                statusElem.textContent = '❌ Two-Factor Authentication is disabled';
+                btnElem.textContent = 'Enable 2FA';
+                btnElem.onclick = () => toggleTwoFA(false);
+            }
+        }
+
+        async function toggleTwoFA(currentStatus) {
+            const endpoint = currentStatus ? 'api/disable-2fa.php' : 'api/enable-2fa.php';
+
+            try {
+                const csrfToken = await fetch('api/csrf-token.php').then(r => r.json());
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `csrf_token=${csrfToken.data.token}`,
+                    credentials: 'include'
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    showSuccess(data.message);
+                    updateTwoFAStatus(!currentStatus);
+                } else {
+                    showError(data.message || 'Failed to update 2FA setting');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Failed to update 2FA setting');
+            }
+        }
+
+        document.getElementById('changePasswordForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            clearMessages();
+
+            const newPassword = document.getElementById('newPassword').value;
+            const confirmPassword = document.getElementById('confirmPassword').value;
+
+            if (newPassword !== confirmPassword) {
+                showError('Passwords do not match');
+                return;
+            }
+
+            if (checkPasswordStrength(newPassword) < 4) {
+                showError('Password does not meet strength requirements');
+                return;
+            }
+
+            try {
+                const csrfToken = await fetch('api/csrf-token.php').then(r => r.json());
+                const formData = new FormData();
+                formData.append('password', newPassword);
+                formData.append('csrf_token', csrfToken.data.token);
+
+                const response = await fetch('api/change-password.php', {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'include'
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    showSuccess(data.message);
+                    document.getElementById('changePasswordForm').reset();
+                } else {
+                    showError(data.message || 'Failed to update password');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Failed to update password');
+            }
+        });
+
+        function checkPasswordStrength(password) {
+            let strength = 0;
+            if (password.length >= 8) strength++;
+            if (password.length >= 12) strength++;
+            if (/[a-z]/.test(password)) strength++;
+            if (/[A-Z]/.test(password)) strength++;
+            if (/[0-9]/.test(password)) strength++;
+            if (/[^a-zA-Z0-9]/.test(password)) strength++;
+            return strength;
+        }
+
+        async function deleteAccount() {
+            if (!confirm('Are you sure? This action cannot be undone.')) return;
+            if (!confirm('This will permanently delete your account and all data. Are you absolutely sure?')) return;
+
+            // In production, implement account deletion endpoint
+            alert('Account deletion endpoint to be implemented');
+        }
+
+        async function logout() {
+            try {
+                const csrfToken = await fetch('api/csrf-token.php').then(r => r.json());
+                const response = await fetch('api/logout.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `csrf_token=${csrfToken.data.token}`,
+                    credentials: 'include'
+                });
+
+                if (response.ok) {
+                    window.location.href = 'index.php';
+                }
+            } catch (error) {
+                console.error('Logout failed:', error);
+            }
+        }
+
+        function clearMessages() {
+            document.getElementById('successMessage').style.display = 'none';
+            document.getElementById('errorMessage').style.display = 'none';
+        }
+
+        function showSuccess(message) {
+            const elem = document.getElementById('successMessage');
+            elem.textContent = message;
+            elem.style.display = 'block';
+        }
+
+        function showError(message) {
+            const elem = document.getElementById('errorMessage');
+            elem.textContent = message;
+            elem.style.display = 'block';
+        }
+
+        // Load data on page load
+        checkAuth();
+    </script>
+</body>
+</html>

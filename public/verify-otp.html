@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify OTP - Secure Auth System</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="auth-container">
+        <div class="auth-card">
+            <h1>📱 Verify OTP</h1>
+            <p class="info-text">Enter the OTP sent to your email address</p>
+            
+            <form id="otpForm">
+                <div class="form-group">
+                    <label for="otp">One-Time Password</label>
+                    <input type="text" id="otp" name="otp" maxlength="6" required placeholder="000000" inputmode="numeric">
+                    <small>6-digit code</small>
+                </div>
+
+                <input type="hidden" id="csrf_token" name="csrf_token">
+
+                <button type="submit" class="btn btn-primary btn-block">Verify</button>
+            </form>
+
+            <div class="form-links">
+                <p><a href="login.html">Back to Login</a></p>
+            </div>
+
+            <div id="successMessage" class="success-message" style="display:none;"></div>
+            <div id="errorMessage" class="error-message" style="display:none;"></div>
+            <div id="timer" class="info-text"></div>
+        </div>
+    </div>
+
+    <script>
+        // Check if MFA is required
+        if (!sessionStorage.getItem('mfa_required')) {
+            window.location.href = 'login.html';
+        }
+
+        // Load CSRF token
+        fetch('api/csrf-token.php')
+            .then(r => r.json())
+            .then(data => {
+                document.getElementById('csrf_token').value = data.data.token;
+            });
+
+        // Start timer (5 minutes)
+        let timeRemaining = 300;
+        const timerElement = document.getElementById('timer');
+        
+        const timerInterval = setInterval(() => {
+            timeRemaining--;
+            const minutes = Math.floor(timeRemaining / 60);
+            const seconds = timeRemaining % 60;
+            timerElement.textContent = `OTP expires in ${minutes}:${seconds.toString().padStart(2, '0')}`;
+            
+            if (timeRemaining <= 0) {
+                clearInterval(timerInterval);
+                showError('OTP expired. Please request a new one.');
+                document.getElementById('otpForm').style.display = 'none';
+            }
+        }, 1000);
+
+        // Only allow numbers
+        document.getElementById('otp').addEventListener('keypress', (e) => {
+            if (!/[0-9]/.test(e.key)) {
+                e.preventDefault();
+            }
+        });
+
+        document.getElementById('otpForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            clearMessages();
+
+            const otp = document.getElementById('otp').value;
+            const csrfToken = document.getElementById('csrf_token').value;
+
+            if (otp.length !== 6) {
+                showError('OTP must be 6 digits');
+                return;
+            }
+
+            try {
+                const formData = new FormData();
+                formData.append('otp', otp);
+                formData.append('csrf_token', csrfToken);
+
+                const response = await fetch('api/verify-otp.php', {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'include'
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    clearInterval(timerInterval);
+                    sessionStorage.removeItem('mfa_required');
+                    showSuccess('OTP verified! Redirecting to dashboard...');
+                    setTimeout(() => {
+                        window.location.href = 'dashboard.html';
+                    }, 1500);
+                } else {
+                    showError(data.message || 'OTP verification failed');
+                }
+            } catch (error) {
+                console.error('OTP verification error:', error);
+                showError('OTP verification failed. Please try again.');
+            }
+        });
+
+        function clearMessages() {
+            document.getElementById('successMessage').style.display = 'none';
+            document.getElementById('errorMessage').style.display = 'none';
+        }
+
+        function showSuccess(message) {
+            const elem = document.getElementById('successMessage');
+            elem.textContent = message;
+            elem.style.display = 'block';
+        }
+
+        function showError(message) {
+            const elem = document.getElementById('errorMessage');
+            elem.textContent = message;
+            elem.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

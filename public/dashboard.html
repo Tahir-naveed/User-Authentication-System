@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Secure Auth System</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <nav class="navbar">
+            <div class="navbar-brand">
+                <h1>🔐 Dashboard</h1>
+            </div>
+            <ul class="navbar-menu">
+                <li><a href="profile.html">Profile</a></li>
+                <li><a href="settings.html">Settings</a></li>
+                <li><a href="#" onclick="logout()">Logout</a></li>
+            </ul>
+        </nav>
+
+        <div class="dashboard">
+            <div id="userCard" class="card">
+                <h2>Welcome, <span id="userName">Loading...</span>!</h2>
+                <p>Email: <strong id="userEmail">Loading...</strong></p>
+                <p>Role: <strong id="userRole">Loading...</strong></p>
+            </div>
+
+            <div id="adminSection" style="display:none;">
+                <div class="card">
+                    <h3>Admin Panel</h3>
+                    <button class="btn btn-secondary" onclick="showUsers()">Manage Users</button>
+                </div>
+            </div>
+
+            <div id="usersTable" class="card" style="display:none;">
+                <h3>Users List</h3>
+                <div id="usersList"></div>
+            </div>
+
+            <div class="card">
+                <h3>Quick Actions</h3>
+                <div class="button-group">
+                    <a href="settings.html" class="btn btn-secondary">Account Settings</a>
+                    <a href="#" onclick="enableTwoFA()" class="btn btn-secondary">Setup 2FA</a>
+                </div>
+            </div>
+
+            <div id="errorMessage" class="error-message" style="display:none;"></div>
+        </div>
+    </div>
+
+    <script>
+        // Check authentication and load user data
+        async function loadUserData() {
+            try {
+                const response = await fetch('api/profile.php', {
+                    method: 'GET',
+                    credentials: 'include'
+                });
+
+                if (response.status === 401) {
+                    window.location.href = 'login.html';
+                    return;
+                }
+
+                const data = await response.json();
+
+                if (data.success) {
+                    const user = data.data;
+                    document.getElementById('userName').textContent = user.firstname;
+                    document.getElementById('userEmail').textContent = user.email;
+                    document.getElementById('userRole').textContent = user.role;
+
+                    // Show admin section if user is admin
+                    if (user.permissions.includes('admin.manage_users')) {
+                        document.getElementById('adminSection').style.display = 'block';
+                    }
+                } else {
+                    showError('Failed to load user data');
+                    window.location.href = 'login.html';
+                }
+            } catch (error) {
+                console.error('Error loading user data:', error);
+                window.location.href = 'login.html';
+            }
+        }
+
+        async function showUsers() {
+            try {
+                const response = await fetch('api/admin/users.php', {
+                    method: 'GET',
+                    credentials: 'include'
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    const users = data.data.users;
+                    let html = '<table class="users-table"><tr><th>Email</th><th>Name</th><th>Role</th><th>Status</th></tr>';
+                    
+                    users.forEach(user => {
+                        html += `<tr>
+                            <td>${user.email}</td>
+                            <td>${user.firstname} ${user.lastname}</td>
+                            <td>${user.role}</td>
+                            <td>${user.account_status}</td>
+                        </tr>`;
+                    });
+
+                    html += '</table>';
+                    document.getElementById('usersList').innerHTML = html;
+                    document.getElementById('usersTable').style.display = 'block';
+                } else {
+                    showError(data.message || 'Failed to load users');
+                }
+            } catch (error) {
+                console.error('Error loading users:', error);
+                showError('Failed to load users');
+            }
+        }
+
+        async function enableTwoFA() {
+            if (confirm('Enable Two-Factor Authentication? You will need to verify with OTP on next login.')) {
+                try {
+                    const csrfToken = await fetch('api/csrf-token.php').then(r => r.json());
+                    const response = await fetch('api/enable-2fa.php', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                        },
+                        body: `csrf_token=${csrfToken.data.token}`,
+                        credentials: 'include'
+                    });
+
+                    const data = await response.json();
+                    if (data.success) {
+                        alert('Two-Factor Authentication enabled successfully!');
+                        location.reload();
+                    } else {
+                        showError(data.message || 'Failed to enable 2FA');
+                    }
+                } catch (error) {
+                    console.error('Error enabling 2FA:', error);
+                    showError('Failed to enable 2FA');
+                }
+            }
+        }
+
+        async function logout() {
+            try {
+                const csrfToken = await fetch('api/csrf-token.php').then(r => r.json());
+                const response = await fetch('api/logout.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `csrf_token=${csrfToken.data.token}`,
+                    credentials: 'include'
+                });
+
+                if (response.ok) {
+                    window.location.href = 'index.php';
+                }
+            } catch (error) {
+                console.error('Logout failed:', error);
+                alert('Logout failed');
+            }
+        }
+
+        function showError(message) {
+            const elem = document.getElementById('errorMessage');
+            elem.textContent = message;
+            elem.style.display = 'block';
+        }
+
+        // Load data on page load
+        loadUserData();
+    </script>
+</body>
+</html>

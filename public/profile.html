@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Profile - Secure Auth System</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <nav class="navbar">
+            <div class="navbar-brand">
+                <h1>👤 Profile</h1>
+            </div>
+            <ul class="navbar-menu">
+                <li><a href="dashboard.html">Dashboard</a></li>
+                <li><a href="settings.html">Settings</a></li>
+                <li><a href="#" onclick="logout()">Logout</a></li>
+            </ul>
+        </nav>
+
+        <div class="profile-container">
+            <div class="profile-card">
+                <div class="profile-header">
+                    <div class="avatar">👤</div>
+                    <h2 id="fullName">Loading...</h2>
+                    <p id="userEmail">Loading...</p>
+                </div>
+
+                <div class="profile-info">
+                    <h3>Account Information</h3>
+                    <div class="info-row">
+                        <label>First Name:</label>
+                        <span id="firstName">Loading...</span>
+                    </div>
+                    <div class="info-row">
+                        <label>Last Name:</label>
+                        <span id="lastName">Loading...</span>
+                    </div>
+                    <div class="info-row">
+                        <label>Email:</label>
+                        <span id="email">Loading...</span>
+                    </div>
+                    <div class="info-row">
+                        <label>Role:</label>
+                        <span id="role" class="badge">Loading...</span>
+                    </div>
+                    <div class="info-row">
+                        <label>Status:</label>
+                        <span id="status" class="badge badge-success">Active</span>
+                    </div>
+                    <div class="info-row">
+                        <label>Two-Factor Authentication:</label>
+                        <span id="twoFA" class="badge">Loading...</span>
+                    </div>
+                </div>
+
+                <div class="profile-actions">
+                    <a href="settings.html" class="btn btn-primary">Edit Settings</a>
+                </div>
+
+                <div id="errorMessage" class="error-message" style="display:none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function loadProfileData() {
+            try {
+                const response = await fetch('api/profile.php', {
+                    method: 'GET',
+                    credentials: 'include'
+                });
+
+                if (response.status === 401) {
+                    window.location.href = 'login.html';
+                    return;
+                }
+
+                const data = await response.json();
+
+                if (data.success) {
+                    const user = data.data;
+                    document.getElementById('fullName').textContent = user.firstname + ' ' + user.lastname;
+                    document.getElementById('firstName').textContent = user.firstname;
+                    document.getElementById('lastName').textContent = user.lastname;
+                    document.getElementById('email').textContent = user.email;
+                    document.getElementById('userEmail').textContent = user.email;
+                    document.getElementById('role').textContent = user.role.toUpperCase();
+                    document.getElementById('status').textContent = user.account_status === 'active' ? 'Active' : 'Inactive';
+                    document.getElementById('twoFA').textContent = user.two_factor_enabled ? 'Enabled ✅' : 'Disabled';
+                    document.getElementById('twoFA').className = user.two_factor_enabled ? 'badge badge-success' : 'badge badge-warning';
+                } else {
+                    showError('Failed to load profile data');
+                }
+            } catch (error) {
+                console.error('Error loading profile:', error);
+                window.location.href = 'login.html';
+            }
+        }
+
+        async function logout() {
+            try {
+                const csrfToken = await fetch('api/csrf-token.php').then(r => r.json());
+                const response = await fetch('api/logout.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `csrf_token=${csrfToken.data.token}`,
+                    credentials: 'include'
+                });
+
+                if (response.ok) {
+                    window.location.href = 'index.php';
+                }
+            } catch (error) {
+                console.error('Logout failed:', error);
+            }
+        }
+
+        function showError(message) {
+            const elem = document.getElementById('errorMessage');
+            elem.textContent = message;
+            elem.style.display = 'block';
+        }
+
+        loadProfileData();
+    </script>
+</body>
+</html>
